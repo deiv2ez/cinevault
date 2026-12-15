@@ -64,6 +64,7 @@ export async function fetchDetails(id, key = getTmdbKey()) {
       synopsis: detail.overview || '',
       poster_url: posterFrom(detail.poster_path),
       tmdb_rating: typeof detail.vote_average === 'number' ? Math.round(detail.vote_average * 10) / 10 : null,
+      runtime: detail.runtime || null,
       tmdb_id: String(detail.id),
     };
   } catch { return null; }
