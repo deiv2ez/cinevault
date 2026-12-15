@@ -1,29 +1,42 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Share2, Download, X, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import html2canvas from 'html2canvas';
+import { toast } from 'sonner';
+import { renderShareImage, fileNameFor } from '@/lib/shareImage';
 
 export default function ShareCard({ item, open, onClose }) {
-  const cardRef = useRef(null);
-  const [exporting, setExporting] = useState(false);
+    const [exporting, setExporting] = useState(false);
 
   if (!item) return null;
 
-  const handleExport = async () => {
-    if (!cardRef.current) return;
+  const canShareFiles = typeof navigator !== 'undefined' && !!navigator.canShare;
+
+  // Genera el JPG dibujando en canvas (rápido) y lo descarga o lo comparte.
+  const handleExport = async (share = false) => {
     setExporting(true);
-    const canvas = await html2canvas(cardRef.current, {
-      scale: 2,
-      useCORS: true,
-      allowTaint: true,
-      backgroundColor: null,
-    });
-    const link = document.createElement('a');
-    link.download = `${item.title.replace(/\s+/g, '_')}_review.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
-    setExporting(false);
+    try {
+      const blob = await renderShareImage(item);
+      if (!blob) throw new Error('no se pudo generar la imagen');
+      const name = fileNameFor(item);
+      const file = new File([blob], name, { type: 'image/jpeg' });
+      if (share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: item.title });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.download = name;
+        link.href = url;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+    } catch (e) {
+      if (e?.name !== 'AbortError') toast.error('No se pudo crear la imagen: ' + (e?.message || 'error'));
+    } finally {
+      setExporting(false);
+    }
   };
 
   const highlights = [item.highlight1, item.highlight2, item.highlight3].filter(Boolean);
@@ -34,7 +47,6 @@ export default function ShareCard({ item, open, onClose }) {
         <div className="bg-card border border-border rounded-2xl overflow-hidden">
           {/* Preview */}
           <div
-            ref={cardRef}
             className="relative w-full"
             style={{ fontFamily: 'Inter, sans-serif', background: '#0a0a0a' }}
           >
@@ -79,7 +91,7 @@ export default function ShareCard({ item, open, onClose }) {
                 </div>
 
                 {/* Rating */}
-                {item.rating != null && (
+                {item.rating != null && item.status !== 'Pendiente' && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <div style={{
                       background: 'rgba(255,255,255,0.1)',
@@ -150,9 +162,14 @@ export default function ShareCard({ item, open, onClose }) {
             <Button variant="outline" size="sm" onClick={onClose}>
               <X className="w-4 h-4 mr-1.5" /> Cerrar
             </Button>
-            <Button size="sm" onClick={handleExport} disabled={exporting}>
+            {canShareFiles && (
+              <Button variant="outline" size="sm" onClick={() => handleExport(true)} disabled={exporting}>
+                <Share2 className="w-4 h-4 mr-1.5" /> Compartir
+              </Button>
+            )}
+            <Button size="sm" onClick={() => handleExport(false)} disabled={exporting}>
               <Download className="w-4 h-4 mr-1.5" />
-              {exporting ? 'Exportando...' : 'Descargar imagen'}
+              {exporting ? 'Generando…' : 'Descargar JPG'}
             </Button>
           </div>
         </div>

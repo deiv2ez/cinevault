@@ -1,8 +1,9 @@
 import React from 'react';
-import { Star, Film } from 'lucide-react';
+import { Star, Film, MessageSquareText } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useWatchProviders } from '@/hooks/useWatchProviders';
+import { getTmdbKey } from '@/lib/tmdb';
 
 const statusColors = {
   'Visto': 'bg-chart-2/15 text-chart-2 border-chart-2/30',
@@ -13,9 +14,15 @@ const statusColors = {
   'En progreso': 'bg-chart-4/15 text-chart-4 border-chart-4/30',
 };
 
+// Dónde verla solo importa en lo que aún no has visto: así la biblioteca no lanza
+// cientos de peticiones a TMDB al cargar.
+const SHOW_PROVIDERS = ['Pendiente', 'En progreso'];
+
 export default function MediaCard({ item, onClick }) {
-  const tmdbKey = localStorage.getItem('tmdb_api_key') || '';
-  const providers = useWatchProviders(item.tmdb_id, tmdbKey);
+  const wantProviders = SHOW_PROVIDERS.includes(item.status);
+  const providers = useWatchProviders(wantProviders ? item.tmdb_id : null, wantProviders ? getTmdbKey() : '');
+  const hasComment = !!(item.comments || '').trim();
+  const isPending = item.status === 'Pendiente';
 
   return (
     <button
@@ -28,6 +35,8 @@ export default function MediaCard({ item, onClick }) {
           <img
             src={item.poster_url}
             alt={item.title}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
         ) : (
@@ -35,10 +44,18 @@ export default function MediaCard({ item, onClick }) {
             <Film className="w-10 h-10 text-muted-foreground/30" />
           </div>
         )}
-        {item.rating != null && (
+        {hasComment && (
+          <div
+            className="absolute top-2 left-2 flex items-center justify-center w-6 h-6 bg-black/60 backdrop-blur-sm rounded-md"
+            title="Tiene tu reseña"
+          >
+            <MessageSquareText className="w-3.5 h-3.5 text-white" />
+          </div>
+        )}
+        {item.rating != null && !isPending && (
           <div className="absolute top-2 right-2 flex items-center gap-1 bg-black/60 backdrop-blur-sm rounded-md px-2 py-1">
             <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
-            <span className="text-xs font-semibold text-white">{item.rating.toFixed(1)}</span>
+            <span className="text-xs font-semibold text-white">{Number(item.rating).toFixed(1)}</span>
           </div>
         )}
         {providers && providers.length > 0 && (

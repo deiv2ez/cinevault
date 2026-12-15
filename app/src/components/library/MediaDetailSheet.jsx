@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Star, Film, Quote, Pencil, Trash2, MapPin, Calendar, Share2 } from 'lucide-react';
+import { Star, Film, Quote, Pencil, Trash2, MapPin, Calendar, Share2, CheckCircle2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -125,6 +125,17 @@ export default function MediaDetailSheet({ item, open, onClose }) {
 
           {/* Actions */}
           <div className="flex gap-2 pt-2 flex-wrap">
+            {(item.status === 'Pendiente' || item.status === 'En progreso') && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  navigate(`/add?edit=${item.id}&seen=1`);
+                }}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" /> Ya la vi
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
