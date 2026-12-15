@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import BottomNav from './BottomNav';
@@ -40,7 +40,14 @@ export default function AppLayout() {
         {/* Page content — extra bottom padding for BottomNav on mobile */}
         <div className="pb-[env(safe-area-inset-bottom)] md:pb-0">
           <div className="pb-20 md:pb-0">
-            <Outlet />
+            {/* Cada página se descarga al visitarla (carga inicial mucho más ligera) */}
+            <Suspense fallback={
+              <div className="flex items-center justify-center h-[60vh]">
+                <div className="w-8 h-8 border-4 border-muted border-t-primary rounded-full animate-spin" />
+              </div>
+            }>
+              <Outlet />
+            </Suspense>
           </div>
         </div>
       </main>
