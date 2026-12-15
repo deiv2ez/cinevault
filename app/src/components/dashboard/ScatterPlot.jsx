@@ -8,6 +8,11 @@ const GENRE_COLORS = {
   'Comedia': '#E8A838',
   'Ciencia Ficción': '#8B7EC8',
   'Horror': '#C86B6B',
+  'Terror': '#C86B6B',
+  'Bélico': '#7A8B5A',
+  'Western': '#B8865A',
+  'Familia': '#E0B060',
+  'Documental': '#6A9A9A',
   'Acción': '#E87438',
   'Romance': '#D47BA8',
   'Animación': '#68B8A8',
@@ -48,7 +53,7 @@ export default function ScatterPlot({ items }) {
   const [hoveredGenre, setHoveredGenre] = useState(null);
 
   const data = items
-    .filter(i => i.year && i.rating != null)
+    .filter(i => i.year && i.rating != null && i.status !== 'Pendiente')
     .map(i => ({
       ...i,
       x: i.year,
