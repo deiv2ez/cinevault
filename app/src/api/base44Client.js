@@ -101,32 +101,48 @@ const Core = {
   async InvokeLLM({ prompt, response_json_schema, add_context_from_internet, model } = {}) {
     const body = JSON.stringify({ prompt, response_json_schema, add_context_from_internet, model });
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const maxAttempts = 4; // 1 intento + 3 reintentos ante el límite por minuto del free tier
+    const maxAttempts = 4; // 1 intento + 3 reintentos automáticos
+    let lastMsg = '';
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const res = await fetch('/api/invoke-llm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body,
-      });
+      let res;
+      try {
+        res = await fetch('/api/invoke-llm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+      } catch (netErr) {
+        // Corte de red / móvil sin cobertura: reintenta.
+        lastMsg = 'No hay conexión con el servidor.';
+        if (attempt < maxAttempts) { await sleep(2000 * attempt); continue; }
+        throw new Error(lastMsg + ' Revisa tu conexión y reintenta.');
+      }
       if (res.ok) return res.json(); // objeto JSON con la forma de response_json_schema
 
-      // Límite de cuota (429): reintentar esperando lo que indique el servidor.
+      // 429 = saturación temporal o cuota: reintentar esperando lo que indique el servidor.
       if (res.status === 429) {
-        let serverMs = 0;
-        try { const j = await res.clone().json(); if (j.retryAfterMs) serverMs = Number(j.retryAfterMs); } catch { /* noop */ }
-        // Espera muy larga (cuota diaria): no tiene sentido reintentar.
-        if (serverMs > 65000) throw new Error('Límite diario de la IA gratuita alcanzado. Reintenta más tarde (o mañana).');
+        let serverMs = 0; let kind = '';
+        try { const j = await res.clone().json(); serverMs = Number(j.retryAfterMs) || 0; kind = j.error || ''; } catch { /* noop */ }
+        if (kind === 'daily_quota' || serverMs > 65000) throw new Error('Límite diario de la IA gratuita alcanzado. Reintenta más tarde (o mañana).');
+        lastMsg = 'La IA gratuita está saturada ahora mismo.';
         if (attempt < maxAttempts) {
-          const waitMs = Math.min(Math.max(serverMs || 12000, 3000), 30000);
-          await sleep(waitMs);
+          await sleep(Math.min(Math.max(serverMs || 3000, 2000), 30000));
           continue;
         }
-        throw new Error('La IA gratuita está saturada ahora mismo. Espera ~1 minuto y reintenta.');
+        throw new Error(lastMsg + ' Espera ~1 minuto y reintenta.');
+      }
+
+      // 5xx (timeout de Vercel, caída puntual): también es temporal.
+      if (res.status >= 500 && attempt < maxAttempts) {
+        lastMsg = 'IA no disponible (' + res.status + ').';
+        await sleep(2500 * attempt);
+        continue;
       }
 
       const txt = await res.text().catch(() => '');
       throw new Error('IA no disponible (' + res.status + '). ' + txt.slice(0, 200));
     }
+    throw new Error(lastMsg || 'IA no disponible.');
   },
 
   // Subida de fichero: guardamos el File en memoria y devolvemos una referencia local.
