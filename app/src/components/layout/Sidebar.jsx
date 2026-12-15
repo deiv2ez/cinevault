@@ -4,8 +4,9 @@ import {
   LayoutDashboard, Library, PlusCircle, Trophy, Settings, 
   ChevronLeft, ChevronRight, Sun, Moon, Film,
   Sparkles, Radar, Shuffle, Clock, Layers, FlaskConical,
-  PenLine, Flame, Dna, Users, Clapperboard, Compass, Award
+  PenLine, Flame, Dna, Users, Clapperboard, Award, Search
 } from 'lucide-react';
+import { openGlobalSearch } from './GlobalSearch';
 import { useTheme } from '@/lib/ThemeContext';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -57,8 +58,23 @@ export default function Sidebar({ onNavigate }) {
           )}
         </div>
 
+        {/* Búsqueda global (Ctrl/⌘ K) */}
+        <div className="px-2 pt-3">
+          <button
+            onClick={() => { onNavigate?.(); openGlobalSearch(); }}
+            title="Buscar (Ctrl/⌘ K)"
+            className={cn(
+              "w-full flex items-center gap-2.5 rounded-lg border border-sidebar-border bg-sidebar-accent/40 text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors",
+              collapsed ? "justify-center h-9" : "px-3 h-9"
+            )}
+          >
+            <Search className="w-4 h-4 flex-shrink-0" />
+            {!collapsed && <><span className="text-sm flex-1 text-left">Buscar…</span><kbd className="text-[10px] border border-sidebar-border rounded px-1">Ctrl K</kbd></>}
+          </button>
+        </div>
+
         {/* Navigation */}
-        <nav className="flex-1 py-4 px-2 overflow-y-auto space-y-0.5">
+        <nav className="flex-1 py-3 px-2 overflow-y-auto space-y-0.5">
           {navItems.map((item, idx) => {
             if (item.divider) {
               if (collapsed) return <div key={idx} className="my-2 mx-3 h-px bg-sidebar-border" />;

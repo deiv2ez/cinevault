@@ -3,7 +3,8 @@ import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import BottomNav from './BottomNav';
 import MobileMenuDrawer from './MobileMenuDrawer';
-import { Menu, Film } from 'lucide-react';
+import GlobalSearch, { openGlobalSearch } from './GlobalSearch';
+import { Menu, Film, Search } from 'lucide-react';
 
 export default function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -28,6 +29,14 @@ export default function AppLayout() {
             </div>
             <span className="font-bold text-foreground text-[17px] tracking-tight">CineVault</span>
           </div>
+          <div className="flex items-center gap-2">
+          <button
+            onClick={openGlobalSearch}
+            className="w-11 h-11 flex items-center justify-center rounded-xl bg-muted text-muted-foreground"
+            aria-label="Buscar"
+          >
+            <Search className="w-5 h-5" />
+          </button>
           <button
             onClick={() => setDrawerOpen(true)}
             className="w-11 h-11 flex items-center justify-center rounded-xl bg-muted text-muted-foreground"
@@ -35,6 +44,7 @@ export default function AppLayout() {
           >
             <Menu className="w-5 h-5" />
           </button>
+          </div>
         </div>
 
         {/* Page content — extra bottom padding for BottomNav on mobile */}
@@ -51,6 +61,9 @@ export default function AppLayout() {
           </div>
         </div>
       </main>
+
+      {/* Búsqueda global: Ctrl/⌘ K o "/" desde cualquier página */}
+      <GlobalSearch />
 
       {/* Bottom Nav — mobile only */}
       <BottomNav />

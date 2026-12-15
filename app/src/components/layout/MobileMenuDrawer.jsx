@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Library, PlusCircle, Trophy, Settings,
   Sparkles, Radar, Shuffle, Clock, Layers, FlaskConical,
-  PenLine, Flame, Dna, Users, Clapperboard, Compass, X, Sun, Moon, Award
+  PenLine, Flame, Dna, Users, Clapperboard, X, Sun, Moon, Award
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/lib/ThemeContext';
