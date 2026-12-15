@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Input } from '@/components/ui/input';
 import { Loader2, Film, Search } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
@@ -66,7 +66,7 @@ async function fetchFromLLM(query) {
   return (res.results || []).map(r => ({ ...r, _full: true }));
 }
 
-export default function TmdbSearch({ onSelect }) {
+export default function TmdbSearch({ onSelect, initialQuery = '' }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -89,6 +89,12 @@ export default function TmdbSearch({ onSelect }) {
       setLoading(false);
     }, 300);
   };
+
+  // Llega con texto desde la búsqueda global (/add?q=...): lanza la búsqueda directamente.
+  useEffect(() => {
+    if (initialQuery && initialQuery.trim().length >= 2) handleInput({ target: { value: initialQuery } });
+     
+  }, [initialQuery]);
 
   const handleSelect = async (r) => {
     setResults([]);
