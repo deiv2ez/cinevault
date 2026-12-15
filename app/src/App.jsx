@@ -1,3 +1,17 @@
+import { lazy } from 'react';
+
+// Carga diferida de páginas. Si tras un despliegue el archivo antiguo ya no existe
+// (app abierta durante la actualización), recarga una vez para traer la versión nueva.
+const lazyPage = (factory) => lazy(() => factory().catch((err) => {
+  const key = 'cv_chunk_reload';
+  if (!sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, '1');
+    window.location.reload();
+    return new Promise(() => {});
+  }
+  sessionStorage.removeItem(key);
+  throw err;
+}));
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -7,25 +21,25 @@ import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import { ThemeProvider } from '@/lib/ThemeContext';
 import AppLayout from '@/components/layout/AppLayout';
-import Dashboard from '@/pages/Dashboard';
-import Library from '@/pages/Library';
-import AddNew from '@/pages/AddNew';
-import Rankings from '@/pages/Rankings';
-import Settings from '@/pages/Settings';
-import Oracle from '@/pages/Oracle';
-import Radar from '@/pages/Radar';
-import WatchPicker from '@/pages/WatchPicker';
-import Timeline from '@/pages/Timeline';
-import SmartCollections from '@/pages/SmartCollections';
-import DirectorLab from '@/pages/DirectorLab';
-import AntonEgo from '@/pages/AntonEgo';
-import HotTakes from '@/pages/HotTakes';
+const Dashboard = lazyPage(() => import('@/pages/Dashboard'));
+const Library = lazyPage(() => import('@/pages/Library'));
+const AddNew = lazyPage(() => import('@/pages/AddNew'));
+const Rankings = lazyPage(() => import('@/pages/Rankings'));
+const Settings = lazyPage(() => import('@/pages/Settings'));
+const Oracle = lazyPage(() => import('@/pages/Oracle'));
+const Radar = lazyPage(() => import('@/pages/Radar'));
+const WatchPicker = lazyPage(() => import('@/pages/WatchPicker'));
+const Timeline = lazyPage(() => import('@/pages/Timeline'));
+const SmartCollections = lazyPage(() => import('@/pages/SmartCollections'));
+const DirectorLab = lazyPage(() => import('@/pages/DirectorLab'));
+const AntonEgo = lazyPage(() => import('@/pages/AntonEgo'));
+const HotTakes = lazyPage(() => import('@/pages/HotTakes'));
 
-import Watchlist from '@/pages/Watchlist';
-import CineDNA from '@/pages/CineDNA';
-import Social from '@/pages/Social';
-import Explore from '@/pages/Explore';
-import HallOfFame from '@/pages/HallOfFame';
+const Watchlist = lazyPage(() => import('@/pages/Watchlist'));
+const CineDNA = lazyPage(() => import('@/pages/CineDNA'));
+const Social = lazyPage(() => import('@/pages/Social'));
+const Explore = lazyPage(() => import('@/pages/Explore'));
+const HallOfFame = lazyPage(() => import('@/pages/HallOfFame'));
 import Login from '@/pages/Login';
 
 const AuthenticatedApp = () => {
