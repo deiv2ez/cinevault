@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Star, Film, Quote, Pencil, Trash2, MapPin, Calendar, Share2, CheckCircle2 } from 'lucide-react';
+import { Star, Quote, Pencil, Trash2, MapPin, Calendar, Share2, CheckCircle2 } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -75,6 +75,13 @@ export default function MediaDetailSheet({ item, open, onClose }) {
               <p className="text-sm flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
                 Vista en: {item.watched_at}
+              </p>
+            )}
+            {item.seen_at && (
+              <p className="text-sm flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
+                <span className="text-muted-foreground">Registrada como vista:</span>
+                <span className="font-medium">{new Date(item.seen_at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
               </p>
             )}
           </div>
