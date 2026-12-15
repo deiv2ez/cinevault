@@ -96,11 +96,12 @@ export default async function handler(req, res) {
 
     const payload = {
       contents: [{ role: 'user', parts: [{ text: (prompt || '') + schemaHint }] }],
-      generationConfig: { temperature: 0.7 },
+      // responseMimeType obliga a Gemini a devolver JSON válido (evita las
+      // respuestas que antes llegaban "rotas" y obligaban a repetir).
+      generationConfig: { temperature: 0.7, responseMimeType: 'application/json' },
     };
     // Nota: el "grounding" con búsqueda de Google (google_search) requiere facturación
-    // y no está en el plan gratuito, así que no se usa. El modelo responde con su
-    // propio conocimiento (suficiente para recomendaciones/análisis de cine).
+    // y no está en el plan gratuito, así que no se usa.
     void add_context_from_internet;
 
     // Extrae el retraso sugerido (ms) de un cuerpo de error 429 de Gemini.
@@ -116,56 +117,95 @@ export default async function handler(req, res) {
       return ms;
     };
 
-    let minRetryMs = Infinity;   // menor espera sugerida entre los intentos con 429
-    let lastErrTxt = '';         // último error (para diagnóstico)
+    // Presupuesto de tiempo: Vercel corta a los 60 s. Dejamos margen para
+    // responder SIEMPRE algo útil (y que el navegador reintente) en vez de un 504.
+    const t0 = Date.now();
+    const DEADLINE = 52000;
+    const remaining = () => DEADLINE - (Date.now() - t0);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    let minRetryMs = Infinity;   // menor espera sugerida (cuota por minuto)
+    let dailyQuota = false;      // alguna clave/modelo con cuota diaria agotada
+    let transient = false;       // saturación temporal (503/500/504/timeout)
+    let lastErrTxt = '';
     let lastStatus = 0;
 
-    // Para cada modelo probamos todas las claves antes de degradar de modelo.
-    for (const model of models) {
-      for (const key of rotatedKeys) {
+    // Una llamada a Gemini con timeout propio.
+    const callGemini = async (model, key) => {
+      const ctrl = new AbortController();
+      const ms = Math.max(3000, Math.min(35000, remaining()));
+      const timer = setTimeout(() => ctrl.abort(), ms);
+      try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
-        let r;
-        try {
-          r = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-        } catch (netErr) {
-          lastErrTxt = netErr?.message || 'error de red'; lastStatus = 0;
-          continue; // probamos la siguiente clave / modelo
-        }
+        return await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: ctrl.signal,
+        });
+      } finally { clearTimeout(timer); }
+    };
 
-        if (r.ok) {
-          const data = await r.json();
-          const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-          const json = extractJson(text);
-          if (json === null) {
-            // Si no se pudo parsear, devolvemos el texto crudo para no romper.
-            res.status(200).json({ _raw: text });
+    // Dos pasadas por la cadena de modelos: si la primera solo falló por
+    // saturación temporal (503 "high demand"), esperamos un poco y repetimos.
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass === 1) {
+        if (!transient || remaining() < 15000) break;
+        await sleep(1500);
+      }
+      for (const model of models) {
+        if (remaining() < 4000) break;
+        for (const key of rotatedKeys) {
+          if (remaining() < 4000) break;
+          let r;
+          try {
+            r = await callGemini(model, key);
+          } catch (netErr) {
+            // Timeout o error de red: es temporal, probamos el siguiente modelo.
+            lastErrTxt = netErr?.name === 'AbortError' ? 'timeout' : (netErr?.message || 'error de red');
+            lastStatus = 0; transient = true;
+            break;
+          }
+
+          if (r.ok) {
+            const data = await r.json();
+            const cand = data?.candidates?.[0];
+            const text = cand?.content?.parts?.map((p) => p.text || '').join('') || '';
+            const json = extractJson(text);
+            if (json === null) {
+              // Respuesta vacía/cortada (p. ej. MAX_TOKENS o bloqueo): otro modelo.
+              lastErrTxt = 'respuesta no válida (' + (cand?.finishReason || 'vacía') + ')';
+              lastStatus = 200; transient = true;
+              break;
+            }
+            res.status(200).json(json);
             return;
           }
-          res.status(200).json(json);
-          return;
-        }
 
-        const errTxt = await r.text().catch(() => '');
-        lastErrTxt = errTxt; lastStatus = r.status;
-        if (r.status === 429) {
-          // Cuota agotada con ESTA clave en ESTE modelo: probamos la siguiente clave.
-          minRetryMs = Math.min(minRetryMs, parseRetryMs(errTxt));
-          continue;
+          const errTxt = await r.text().catch(() => '');
+          lastErrTxt = errTxt; lastStatus = r.status;
+          if (r.status === 429) {
+            const wait = parseRetryMs(errTxt);
+            if (wait > 65000 || /per ?day|PerDay/i.test(errTxt)) dailyQuota = true;
+            else minRetryMs = Math.min(minRetryMs, wait);
+            continue; // siguiente clave del mismo modelo
+          }
+          if (r.status >= 500) transient = true; // 503 "high demand", 500, 504
+          // 404 (modelo inexistente), 400, 5xx: no depende de la clave → siguiente modelo.
+          break;
         }
-        // Errores del modelo (404 inexistente, 400, etc.): no dependen de la clave,
-        // así que saltamos directamente al siguiente MODELO.
-        break;
       }
     }
 
-    // Ningún modelo/clave respondió correctamente.
-    if (minRetryMs !== Infinity) {
-      // Todos (o los que fallaron) fue por cuota: devolvemos 429 + espera mínima.
-      res.status(429).json({ error: 'rate_limited', retryAfterMs: minRetryMs, detail: String(lastErrTxt).slice(0, 300) });
+    // Ningún modelo/clave respondió. Elegimos el mensaje más útil para el navegador.
+    if (transient || minRetryMs !== Infinity) {
+      // Temporal: el navegador reintenta solo tras una espera corta.
+      const wait = minRetryMs !== Infinity ? Math.min(minRetryMs, 30000) : 3000;
+      res.status(429).json({ error: 'busy', retryAfterMs: wait, detail: String(lastErrTxt).slice(0, 300) });
+      return;
+    }
+    if (dailyQuota) {
+      res.status(429).json({ error: 'daily_quota', retryAfterMs: 3600000, detail: String(lastErrTxt).slice(0, 300) });
       return;
     }
     res.status(502).json({ error: 'Error del proveedor de IA', status: lastStatus, detail: String(lastErrTxt).slice(0, 500) });
