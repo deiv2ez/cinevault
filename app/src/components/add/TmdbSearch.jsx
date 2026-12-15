@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Input } from '@/components/ui/input';
 import { Loader2, Film, Search } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
+import { getTmdbKey } from '@/lib/tmdb';
 
 async function fetchFromTMDB(query, tmdbKey) {
   const res = await fetch(
@@ -71,7 +72,7 @@ export default function TmdbSearch({ onSelect }) {
   const [loading, setLoading] = useState(false);
   const [enrichingId, setEnrichingId] = useState(null);
   const debounceRef = useRef(null);
-  const tmdbKey = localStorage.getItem('tmdb_api_key') || '';
+  const tmdbKey = getTmdbKey();
 
   const handleInput = (e) => {
     const val = e.target.value;

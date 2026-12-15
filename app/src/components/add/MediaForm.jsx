@@ -26,7 +26,13 @@ const HIGHLIGHTS = [
 ];
 
 export default function MediaForm({ data, setData, onSubmit, isEdit, saving }) {
-  const update = (key, value) => setData(prev => ({ ...prev, [key]: value }));
+  const update = (key, value) => setData(prev => {
+    const next = { ...prev, [key]: value };
+    // Las pendientes no llevan nota: al pasar a Pendiente se borra.
+    if (key === 'status' && value === 'Pendiente') next.rating = null;
+    return next;
+  });
+  const isPending = data.status === 'Pendiente';
 
   return (
     <form onSubmit={e => { e.preventDefault(); onSubmit(); }} className="space-y-5 md:space-y-6">
@@ -128,18 +134,33 @@ export default function MediaForm({ data, setData, onSubmit, isEdit, saving }) {
         </div>
       </div>
 
-      {/* Rating */}
-      <div>
-        <Label className="text-xs">Nota: {data.rating != null ? data.rating.toFixed(1) : '—'}</Label>
-        <Slider
-          value={[data.rating ?? 5]}
-          onValueChange={([v]) => update('rating', v)}
-          min={0}
-          max={10}
-          step={0.1}
-          className="mt-2"
-        />
-      </div>
+      {/* Rating (no aplica a pendientes) */}
+      {isPending ? (
+        <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg px-3 py-2">
+          Las pendientes no llevan nota. Cuando la veas, cambia el estado y puntúala.
+        </p>
+      ) : (
+        <div>
+          <div className="flex items-center justify-between">
+            <Label className="text-xs">
+              Nota: {data.rating != null ? Number(data.rating).toFixed(1) : <span className="text-muted-foreground">sin nota — mueve el control para puntuar</span>}
+            </Label>
+            {data.rating != null && (
+              <button type="button" onClick={() => update('rating', null)} className="text-[11px] text-muted-foreground hover:text-foreground">
+                Quitar nota
+              </button>
+            )}
+          </div>
+          <Slider
+            value={[data.rating ?? 5]}
+            onValueChange={([v]) => update('rating', v)}
+            min={0}
+            max={10}
+            step={0.1}
+            className={data.rating == null ? 'mt-2 opacity-40' : 'mt-2'}
+          />
+        </div>
+      )}
 
       {/* Vista en */}
       <div>
