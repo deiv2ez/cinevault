@@ -36,6 +36,27 @@ function findAlreadySeen(pending, watched) {
   return out;
 }
 
+// Pendientes repetidas (mismo tmdb_id, o mismo título+año): se conserva la más completa.
+function findDuplicates(pending, excludeIds) {
+  const groups = new Map();
+  pending.forEach(p => {
+    if (excludeIds.has(p.id)) return;
+    const k = p.tmdb_id ? 't' + p.tmdb_id : 'n' + normTitle(p.title) + '|' + (p.year || '');
+    (groups.get(k) || groups.set(k, []).get(k)).push(p);
+  });
+  const score = x => Object.values(x).filter(v => v != null && v !== '').length;
+  const out = [];
+  groups.forEach(arr => {
+    if (arr.length < 2) return;
+    const sorted = [...arr].sort((a, b) =>
+      (b.status === 'En progreso') - (a.status === 'En progreso') ||
+      score(b) - score(a) ||
+      String(a.created_date || '').localeCompare(String(b.created_date || '')));
+    sorted.slice(1).forEach(p => out.push({ pending: p, keep: sorted[0] }));
+  });
+  return out;
+}
+
 // Página "Pendientes": todo lo que aún no has terminado (Pendiente / En progreso)
 // más un acceso a las que dejaste a medias (Abandono), que si no quedarían inalcanzables.
 const LOAD_STATUSES = ['Pendiente', 'En progreso', 'Abandono'];
@@ -69,10 +90,12 @@ export default function Watchlist() {
     queryKey: ['media-items-all'],
     queryFn: () => base44.entities.MediaItem.list('-created_date', 5000),
   });
-  const alreadySeen = useMemo(() => findAlreadySeen(
-    items.filter(i => i.status === 'Pendiente' || i.status === 'En progreso'),
-    allItems.filter(i => WATCHED.includes(i.status))
-  ), [items, allItems]);
+  const alreadySeen = useMemo(() => {
+    const pend = items.filter(i => i.status === 'Pendiente' || i.status === 'En progreso');
+    const seen = findAlreadySeen(pend, allItems.filter(i => WATCHED.includes(i.status)));
+    const dups = findDuplicates(pend, new Set(seen.map(m => m.pending.id)));
+    return [...seen, ...dups];
+  }, [items, allItems]);
   const [purgeOpen, setPurgeOpen] = useState(false);
   const [purgeSel, setPurgeSel] = useState({});
   const [purging, setPurging] = useState(false);
@@ -177,7 +200,7 @@ export default function Watchlist() {
         <div className="mb-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
           <p className="text-sm text-foreground flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-primary flex-shrink-0" />
-            Tienes <strong>{alreadySeen.length}</strong> {alreadySeen.length === 1 ? 'pendiente que ya has visto' : 'pendientes que ya has visto'}.
+            Tienes <strong>{alreadySeen.length}</strong> {alreadySeen.length === 1 ? 'pendiente que sobra' : 'pendientes que sobran'} (ya vistas o repetidas).
           </p>
           <Button size="sm" onClick={openPurge}>Revisar y limpiar</Button>
         </div>
@@ -200,10 +223,10 @@ export default function Watchlist() {
           </button>
         ))}
         <button
-          onClick={() => alreadySeen.length ? openPurge() : toast.success('Todo en orden: ninguna pendiente aparece ya como vista')}
+          onClick={() => alreadySeen.length ? openPurge() : toast.success('Todo en orden: ni repetidas ni ya vistas')}
           className="ml-auto text-sm px-3 py-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors flex items-center gap-1.5"
         >
-          <Sparkles className="w-3.5 h-3.5" /> Revisar ya vistas
+          <Sparkles className="w-3.5 h-3.5" /> Limpiar pendientes
         </button>
       </div>
 
@@ -230,13 +253,13 @@ export default function Watchlist() {
       <Dialog open={purgeOpen} onOpenChange={setPurgeOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Pendientes que ya has visto</DialogTitle>
+            <DialogTitle>Limpiar pendientes</DialogTitle>
             <DialogDescription>
-              Estas pendientes ya están en tu biblioteca como vistas. Desmarca las que quieras conservar.
+              Pendientes que ya has visto o que están repetidas (de las repetidas se conserva la copia más completa). Desmarca las que quieras mantener.
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-[50vh] overflow-y-auto -mx-2 px-2 space-y-1.5">
-            {alreadySeen.map(({ pending: p, watched: w }) => (
+            {alreadySeen.map(({ pending: p, watched: w, keep }) => (
               <label key={p.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 cursor-pointer">
                 <input
                   type="checkbox"
@@ -250,7 +273,9 @@ export default function Watchlist() {
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-foreground truncate">{p.title}{p.year ? <span className="text-muted-foreground font-normal"> ({p.year})</span> : ''}</p>
                   <p className="text-xs text-muted-foreground truncate">
-                    Ya en biblioteca: {w.title} · {w.status}{w.rating != null ? ` · ★ ${Number(w.rating).toFixed(1)}` : ''}
+                    {w
+                      ? <>Ya vista: {w.title} · {w.status}{w.rating != null ? ` · ★ ${Number(w.rating).toFixed(1)}` : ''}</>
+                      : <>Repetida · se conserva la otra copia{keep?.status === 'En progreso' ? ' (en progreso)' : ''}</>}
                   </p>
                 </div>
               </label>
