@@ -95,15 +95,15 @@ export default function HighlightHeatmap({ items }) {
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-separate" style={{ borderSpacing: '3px' }}>
+          <table className="mx-auto border-separate" style={{ borderSpacing: '3px' }}>
             <thead>
               <tr>
-                <th className="w-24" />
+                <th />
                 {cols.map(g => (
                   <th key={g} className="align-bottom">
                     <span
                       className="text-[9px] font-medium text-muted-foreground uppercase tracking-wide block text-left leading-none mx-auto"
-                      style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '64px' }}
+                      style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)', height: '52px' }}
                     >
                       {g}
                     </span>
@@ -126,11 +126,11 @@ export default function HighlightHeatmap({ items }) {
                           type="button"
                           disabled={val === 0}
                           onClick={() => setSelected(isSel ? null : { h, g })}
-                          className={`w-full min-w-[28px] aspect-square rounded-md flex items-center justify-center transition-all ${val ? 'hover:scale-110 cursor-pointer' : 'cursor-default'} ${isSel ? 'ring-2 ring-primary' : ''}`}
+                          className={`w-[26px] h-[26px] rounded-[5px] flex items-center justify-center transition-all ${val ? 'hover:scale-110 cursor-pointer' : 'cursor-default'} ${isSel ? 'ring-2 ring-primary' : ''}`}
                           style={{ background: getColor(val) }}
                           title={val ? `${h} + ${g}: ${val} ${val === 1 ? 'obra' : 'obras'}` : ''}
                         >
-                          {val > 0 && <span className="text-[10px] font-bold text-foreground/80">{val}</span>}
+                          {val > 0 && <span className="text-[9px] font-bold text-foreground/80">{val}</span>}
                         </button>
                       </td>
                     );
