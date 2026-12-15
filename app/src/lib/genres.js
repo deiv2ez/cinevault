@@ -10,6 +10,12 @@ const MAP = {
   'science fiction': 'Ciencia Ficción',
   'suspense': 'Thriller',
   'thriller': 'Thriller',
+  'horror': 'Terror',
+  'terror': 'Terror',
+  'aventuras': 'Aventura',
+  'policiaco': 'Crimen',
+  'policiaca': 'Crimen',
+  'crimen': 'Crimen',
 };
 
 export function canonGenre(g) {

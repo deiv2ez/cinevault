@@ -124,6 +124,7 @@ export async function fetchRadarReleases(key = getTmdbKey(), year = new Date().g
       synopsis: m.overview || '',
       category: 'Película',
       tmdb_rating: typeof m.vote_average === 'number' ? Math.round(m.vote_average * 10) / 10 : null,
+      tmdb_id: String(m.id),
     };
   }));
   return enriched;
