@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutGrid, List, SlidersHorizontal, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import { LayoutGrid, List, SlidersHorizontal, ArrowUp, ArrowDown } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -12,6 +12,13 @@ import MediaDetailSheet from '@/components/library/MediaDetailSheet';
 import { canonGenre } from '@/lib/genres';
 
 const CURRENT_YEAR = new Date().getFullYear();
+
+// Momento de visionado para ordenar: fecha registrada (seen_at) o, si no, el año escrito en "Vista en".
+function watchedKey(item) {
+  if (item.seen_at) return new Date(item.seen_at).getTime();
+  const y = item.watched_at ? parseInt(String(item.watched_at).match(/\b(19|20)\d{2}\b/)?.[0]) : 0;
+  return y ? Date.UTC(y, 0, 1) : 0;
+}
 
 export default function Library() {
   const [view, setView] = useState('gallery');
@@ -90,8 +97,8 @@ export default function Library() {
 
     result.sort((a, b) => {
       const key = sortConfig.key;
-      let aVal = key === 'watched_year' ? (a.watched_at ? parseInt(String(a.watched_at).match(/\b(19|20)\d{2}\b/)?.[0]) || 0 : 0) : a[key];
-      let bVal = key === 'watched_year' ? (b.watched_at ? parseInt(String(b.watched_at).match(/\b(19|20)\d{2}\b/)?.[0]) || 0 : 0) : b[key];
+      let aVal = key === 'watched_year' ? watchedKey(a) : a[key];
+      let bVal = key === 'watched_year' ? watchedKey(b) : b[key];
       if (aVal == null || aVal === 0) return 1;
       if (bVal == null || bVal === 0) return -1;
       if (typeof aVal === 'string') aVal = aVal.toLowerCase();

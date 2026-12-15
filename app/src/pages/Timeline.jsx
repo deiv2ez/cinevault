@@ -27,7 +27,7 @@ export default function Timeline() {
     const grouped = {};
     watched.forEach(item => {
       // Priority: year from "watched_at", then item.year
-      const year = extractYear(item.watched_at) || item.year || null;
+      const year = extractYear(item.watched_at) || (item.seen_at ? new Date(item.seen_at).getFullYear() : null) || item.year || null;
       if (!year) return;
       if (!grouped[year]) grouped[year] = { year, items: [] };
       grouped[year].items.push(item);

@@ -13,6 +13,10 @@ const emptyForm = {
   poster_url: '', tmdb_id: '', overrated: false, underrated: false
 };
 
+// Estados que cuentan como "vista". Al pasar a uno de ellos se guarda la fecha (seen_at).
+const WATCHED = ['Visto', 'Visto muchas veces', 'Favorito'];
+const nowIso = () => new Date().toISOString();
+
 export default function AddNew() {
   const [data, setData] = useState({ ...emptyForm });
   const [saving, setSaving] = useState(false);
@@ -22,6 +26,8 @@ export default function AddNew() {
   const navigate = useNavigate();
 
   const [markSeen, setMarkSeen] = useState(false);
+  const [initialQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
+  const [orig, setOrig] = useState(null); // { status, seen_at } de la obra que se edita
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -34,6 +40,7 @@ export default function AddNew() {
       // Carga directa por id (antes se listaban solo 1000 obras y las antiguas no se podían editar).
       base44.entities.MediaItem.get(id).then(item => {
         if (!item) return;
+        setOrig({ status: item.status, seen_at: item.seen_at || null });
         const cleaned = {};
         Object.keys(emptyForm).forEach(key => {
           cleaned[key] = item[key] ?? emptyForm[key];
@@ -76,6 +83,8 @@ export default function AddNew() {
 
     try {
       if (isEdit && editId) {
+        // Fecha de visionado: solo cuando pasa de no-vista a vista (y no tenía ya fecha).
+        if (orig && WATCHED.includes(payload.status) && !WATCHED.includes(orig.status) && !orig.seen_at) payload.seen_at = nowIso();
         await base44.entities.MediaItem.update(editId, payload);
         toast.success(markSeen ? 'Movida de Pendientes a tu biblioteca' : 'Obra actualizada');
       } else {
@@ -91,12 +100,14 @@ export default function AddNew() {
           setSaving(false);
           return;
         } else if (pendingCopy) {
+          if (WATCHED.includes(payload.status)) payload.seen_at = nowIso();
           await base44.entities.MediaItem.update(pendingCopy.id, payload);
           toast.success('Estaba en Pendientes: la he movido a tu biblioteca');
         } else if (watchedCopy && !window.confirm(`"${watchedCopy.title}" ya está en tu biblioteca (${watchedCopy.status}). ¿Añadirla otra vez?`)) {
           setSaving(false);
           return;
         } else {
+          if (WATCHED.includes(payload.status)) payload.seen_at = nowIso();
           await base44.entities.MediaItem.create(payload);
           toast.success(payload.status === 'Pendiente' ? 'Añadida a Pendientes' : 'Obra añadida a tu biblioteca');
         }
@@ -126,7 +137,7 @@ export default function AddNew() {
       {!isEdit && (
         <div className="mb-8 p-5 bg-card rounded-xl border border-border">
           <h2 className="text-sm font-semibold text-foreground mb-3">Búsqueda Automática</h2>
-          <TmdbSearch onSelect={handleTmdbSelect} />
+          <TmdbSearch onSelect={handleTmdbSelect} initialQuery={initialQ} />
         </div>
       )}
 
