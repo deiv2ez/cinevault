@@ -107,3 +107,7 @@ create policy friend_conn_rw on public.friend_connections
     or owner_email  = (auth.jwt() ->> 'email')
     or friend_email = (auth.jwt() ->> 'email')
   );
+
+-- ---------- 2026-12: fecha en la que una obra se marca como vista ----------
+-- La app la rellena al añadir una obra como vista o al pasarla de Pendiente a vista.
+alter table public.media_items add column if not exists seen_at timestamptz;
