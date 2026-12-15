@@ -2,7 +2,7 @@ import React from 'react';
 import { base44 } from '@/api/base44Client';
 import { useQuery } from '@tanstack/react-query';
 import { useDeduplicatedItems } from '@/lib/useDeduplicatedItems';
-import { Eye, Users, Layers, RefreshCw, ThumbsDown, Star, Sparkles, Radar, Shuffle, Clock, FlaskConical, PenLine, Flame, Dna, Clapperboard, Compass } from 'lucide-react';
+import { Eye, Users, Layers, Bookmark, ThumbsDown, Star, Sparkles, Radar, Shuffle, Clock, FlaskConical, PenLine, Flame, Dna, Clapperboard } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import StatCard from '@/components/dashboard/StatCard';
 import ScatterPlot from '@/components/dashboard/ScatterPlot';
@@ -39,11 +39,12 @@ export default function Dashboard() {
   const watched = deduped.filter(i => WATCHED.includes(i.status));
   const uniqueDirectors = new Set(deduped.filter(i => i.director).map(i => i.director)).size;
   const genres = new Set(deduped.flatMap(i => [i.genre1, i.genre2]).filter(Boolean).map(canonGenre)).size;
-  const rewatched = deduped.filter(i => i.status === 'Visto muchas veces').length;
   const pending = deduped.filter(i => i.status === 'Pendiente').length;
+  const inProgress = deduped.filter(i => i.status === 'En progreso').length;
   const abandoned = deduped.filter(i => i.status === 'Abandono').length;
   const abandonRate = (watched.length + abandoned) > 0 ? ((abandoned / (watched.length + abandoned)) * 100).toFixed(1) : '0';
-  const rated = deduped.filter(i => i.rating != null);
+  // La nota media solo cuenta lo que has visto (las pendientes no llevan nota).
+  const rated = watched.filter(i => i.rating != null);
   const avgRating = rated.length > 0 ? (rated.reduce((s, i) => s + i.rating, 0) / rated.length).toFixed(2) : '—';
 
   if (isLoading) {
@@ -69,7 +70,9 @@ export default function Dashboard() {
         <StatCard title="Total vistas" value={watched.length} icon={Eye} />
         <StatCard title="Directores" value={uniqueDirectors} icon={Users} />
         <StatCard title="Géneros" value={genres} icon={Layers} />
-        <StatCard title="Revisionadas" value={rewatched} subtitle={`${pending} pendientes`} icon={RefreshCw} />
+        <Link to="/watchlist" className="block rounded-xl hover:ring-2 hover:ring-primary/30 transition-all">
+          <StatCard title="Pendientes" value={pending} subtitle={inProgress ? `${inProgress} en progreso` : 'por ver'} icon={Bookmark} className="h-full" />
+        </Link>
         <StatCard title="Tasa abandono" value={`${abandonRate}%`} icon={ThumbsDown} />
         <StatCard title="Nota media" value={avgRating} icon={Star} />
       </div>

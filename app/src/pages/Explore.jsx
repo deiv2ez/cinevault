@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { base44 } from '@/api/base44Client';
+import { getTmdbKey } from '@/lib/tmdb';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Loader2, Film, Plus, Check, Sparkles } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -10,7 +11,6 @@ import { cn } from '@/lib/utils';
 import AffinityScore from '@/components/explore/AffinityScore';
 import WatchProviderBadges from '@/components/explore/WatchProviderBadges';
 
-const TMDB_KEY_LS = 'tmdb_api_key';
 
 async function searchTMDB(query, tmdbKey) {
   const res = await fetch(
@@ -45,7 +45,7 @@ export default function Explore() {
   const [showAffinity, setShowAffinity] = useState(false);
   const debounceRef = useRef(null);
   const queryClient = useQueryClient();
-  const tmdbKey = localStorage.getItem(TMDB_KEY_LS) || '';
+  const tmdbKey = getTmdbKey();
 
   const { data: myItems = [] } = useQuery({
     queryKey: ['media-items'],

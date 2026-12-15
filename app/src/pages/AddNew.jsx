@@ -21,22 +21,28 @@ export default function AddNew() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
+  const [markSeen, setMarkSeen] = useState(false);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const id = params.get('edit');
+    const seen = params.get('seen') === '1';
     if (id) {
       setIsEdit(true);
       setEditId(id);
-      base44.entities.MediaItem.list().then(items => {
-        const item = items.find(i => i.id === id);
-        if (item) {
-          const cleaned = {};
-          Object.keys(emptyForm).forEach(key => {
-            cleaned[key] = item[key] ?? emptyForm[key];
-          });
-          setData(cleaned);
-        }
-      });
+      setMarkSeen(seen);
+      // Carga directa por id (antes se listaban solo 1000 obras y las antiguas no se podían editar).
+      base44.entities.MediaItem.get(id).then(item => {
+        if (!item) return;
+        const cleaned = {};
+        Object.keys(emptyForm).forEach(key => {
+          cleaned[key] = item[key] ?? emptyForm[key];
+        });
+        if (item.rating == null) cleaned.rating = null;
+        // "Ya la vi": pasa a Visto y deja la nota para que la pongas tú.
+        if (seen) { cleaned.status = 'Visto'; cleaned.rating = null; }
+        setData(cleaned);
+      }).catch(() => toast.error('No se pudo cargar la obra'));
     }
   }, []);
 
@@ -65,28 +71,54 @@ export default function AddNew() {
     });
     // Por defecto "Visto": evita que las obras sin estado caigan en el limbo (no aparecen en ningún listado).
     if (!payload.status) payload.status = 'Visto';
+    // Las pendientes no llevan nota.
+    if (payload.status === 'Pendiente') payload.rating = null;
 
-    if (isEdit && editId) {
-      await base44.entities.MediaItem.update(editId, payload);
-      toast.success('Obra actualizada');
-    } else {
-      await base44.entities.MediaItem.create(payload);
-      toast.success('Obra añadida a tu biblioteca');
+    try {
+      if (isEdit && editId) {
+        await base44.entities.MediaItem.update(editId, payload);
+        toast.success(markSeen ? 'Movida de Pendientes a tu biblioteca' : 'Obra actualizada');
+      } else {
+        // ¿Ya existe esta película? Si estaba en Pendientes, se actualiza esa en vez de duplicarla.
+        let existing = [];
+        if (payload.tmdb_id) {
+          existing = await base44.entities.MediaItem.filter({ tmdb_id: String(payload.tmdb_id) }, '-created_date', 10);
+        }
+        const pendingCopy = existing.find(i => i.status === 'Pendiente' || i.status === 'En progreso');
+        const watchedCopy = existing.find(i => i !== pendingCopy);
+        if (pendingCopy && payload.status === 'Pendiente') {
+          toast.info('Ya la tenías en Pendientes');
+          setSaving(false);
+          return;
+        } else if (pendingCopy) {
+          await base44.entities.MediaItem.update(pendingCopy.id, payload);
+          toast.success('Estaba en Pendientes: la he movido a tu biblioteca');
+        } else if (watchedCopy && !window.confirm(`"${watchedCopy.title}" ya está en tu biblioteca (${watchedCopy.status}). ¿Añadirla otra vez?`)) {
+          setSaving(false);
+          return;
+        } else {
+          await base44.entities.MediaItem.create(payload);
+          toast.success(payload.status === 'Pendiente' ? 'Añadida a Pendientes' : 'Obra añadida a tu biblioteca');
+        }
+      }
+      queryClient.invalidateQueries({ predicate: (q) => typeof q.queryKey?.[0] === 'string' && q.queryKey[0].startsWith('media-items') });
+      if (!isEdit) setData({ ...emptyForm });
+      else navigate(markSeen ? '/watchlist' : '/library');
+    } catch (e) {
+      toast.error('No se pudo guardar: ' + (e?.message || 'error desconocido'));
+    } finally {
+      setSaving(false);
     }
-    queryClient.invalidateQueries({ predicate: (q) => typeof q.queryKey?.[0] === 'string' && q.queryKey[0].startsWith('media-items') });
-    setSaving(false);
-    if (!isEdit) setData({ ...emptyForm });
-    else navigate('/library');
   };
 
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-[900px] mx-auto">
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-foreground tracking-tight">
-          {isEdit ? 'Editar Obra' : 'Añadir Nueva Obra'}
+          {markSeen ? '¡La has visto!' : isEdit ? 'Editar Obra' : 'Añadir Nueva Obra'}
         </h1>
         <p className="text-sm text-muted-foreground mt-1">
-          {isEdit ? 'Modifica los datos de esta obra' : 'Busca en TMDB o rellena manualmente'}
+          {markSeen ? 'Ponle nota y, si quieres, tu reseña. Saldrá de Pendientes al guardar.' : isEdit ? 'Modifica los datos de esta obra' : 'Busca en TMDB o rellena manualmente'}
         </p>
       </div>
 

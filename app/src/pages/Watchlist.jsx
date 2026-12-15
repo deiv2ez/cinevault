@@ -1,11 +1,40 @@
 import React, { useState, useMemo } from 'react';
 import { base44 } from '@/api/base44Client';
-import { useQuery } from '@tanstack/react-query';
-import { Search, Clapperboard } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Search, Clapperboard, Sparkles, Film, Loader2 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import MediaCard from '@/components/library/MediaCard';
 import MediaDetailSheet from '@/components/library/MediaDetailSheet';
+
+const WATCHED = ['Visto', 'Visto muchas veces', 'Favorito'];
+const normTitle = (s) => (s || '').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Pendientes que ya aparecen como vistas en la biblioteca (por TMDB id o por título + año ±1).
+function findAlreadySeen(pending, watched) {
+  const byId = new Map();
+  const byTitle = new Map();
+  watched.forEach(w => {
+    if (w.tmdb_id) byId.set(String(w.tmdb_id), w);
+    [w.title, w.title_alt].filter(Boolean).forEach(t => {
+      const k = normTitle(t);
+      if (k) (byTitle.get(k) || byTitle.set(k, []).get(k)).push(w);
+    });
+  });
+  const out = [];
+  pending.forEach(p => {
+    let match = p.tmdb_id ? byId.get(String(p.tmdb_id)) : null;
+    if (!match) {
+      const cands = [p.title, p.title_alt].filter(Boolean).flatMap(t => byTitle.get(normTitle(t)) || []);
+      match = cands.find(w => !p.year || !w.year || Math.abs(Number(w.year) - Number(p.year)) <= 1);
+    }
+    if (match) out.push({ pending: p, watched: match });
+  });
+  return out;
+}
 
 // Página "Pendientes": todo lo que aún no has terminado (Pendiente / En progreso)
 // más un acceso a las que dejaste a medias (Abandono), que si no quedarían inalcanzables.
@@ -34,6 +63,38 @@ export default function Watchlist() {
     },
   });
 
+  // Biblioteca completa (comparte caché con el Dashboard) para detectar pendientes ya vistas.
+  const queryClient = useQueryClient();
+  const { data: allItems = [] } = useQuery({
+    queryKey: ['media-items-all'],
+    queryFn: () => base44.entities.MediaItem.list('-created_date', 5000),
+  });
+  const alreadySeen = useMemo(() => findAlreadySeen(
+    items.filter(i => i.status === 'Pendiente' || i.status === 'En progreso'),
+    allItems.filter(i => WATCHED.includes(i.status))
+  ), [items, allItems]);
+  const [purgeOpen, setPurgeOpen] = useState(false);
+  const [purgeSel, setPurgeSel] = useState({});
+  const [purging, setPurging] = useState(false);
+
+  const openPurge = () => {
+    setPurgeSel(Object.fromEntries(alreadySeen.map(m => [m.pending.id, true])));
+    setPurgeOpen(true);
+  };
+  const doPurge = async () => {
+    const ids = Object.keys(purgeSel).filter(id => purgeSel[id]);
+    if (!ids.length) return;
+    setPurging(true);
+    try {
+      for (const id of ids) await base44.entities.MediaItem.delete(id);
+      queryClient.invalidateQueries({ predicate: (q) => typeof q.queryKey?.[0] === 'string' && q.queryKey[0].startsWith('media-items') });
+      toast.success(`${ids.length} ${ids.length === 1 ? 'pendiente eliminada' : 'pendientes eliminadas'}`);
+      setPurgeOpen(false);
+    } catch (e) {
+      toast.error('No se pudieron eliminar: ' + (e?.message || 'error'));
+    } finally { setPurging(false); }
+  };
+
   const counts = useMemo(() => ({
     active: items.filter(i => i.status === 'Pendiente' || i.status === 'En progreso').length,
     abandoned: items.filter(i => i.status === 'Abandono').length,
@@ -56,7 +117,7 @@ export default function Watchlist() {
     result = [...result].sort((a, b) => {
       if (sortKey === 'title') return (a.title || '').localeCompare(b.title || '');
       if (sortKey === 'year') return (b.year || 0) - (a.year || 0);
-      if (sortKey === 'rating') return (b.rating || 0) - (a.rating || 0);
+      if (sortKey === 'rating') return (Number(b.tmdb_rating) || 0) - (Number(a.tmdb_rating) || 0);
       return String(b.created_date || '').localeCompare(String(a.created_date || ''));
     });
 
@@ -105,14 +166,25 @@ export default function Watchlist() {
               <SelectItem value="created_date">Añadidas (recientes)</SelectItem>
               <SelectItem value="title">Título (A–Z)</SelectItem>
               <SelectItem value="year">Año de lanzamiento</SelectItem>
-              <SelectItem value="rating">Nota</SelectItem>
+              <SelectItem value="rating">Nota pública (TMDB)</SelectItem>
             </SelectContent>
           </Select>
         </div>
       </div>
 
+      {/* Aviso automático: pendientes que ya has visto */}
+      {alreadySeen.length > 0 && (
+        <div className="mb-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+          <p className="text-sm text-foreground flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-primary flex-shrink-0" />
+            Tienes <strong>{alreadySeen.length}</strong> {alreadySeen.length === 1 ? 'pendiente que ya has visto' : 'pendientes que ya has visto'}.
+          </p>
+          <Button size="sm" onClick={openPurge}>Revisar y limpiar</Button>
+        </div>
+      )}
+
       {/* Segmented view */}
-      <div className="flex gap-1.5 mb-6">
+      <div className="flex gap-1.5 mb-6 flex-wrap items-center">
         {VIEWS.map(v => (
           <button
             key={v.key}
@@ -127,6 +199,12 @@ export default function Watchlist() {
             {v.label} <span className="opacity-70">· {counts[v.key]}</span>
           </button>
         ))}
+        <button
+          onClick={() => alreadySeen.length ? openPurge() : toast.success('Todo en orden: ninguna pendiente aparece ya como vista')}
+          className="ml-auto text-sm px-3 py-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors flex items-center gap-1.5"
+        >
+          <Sparkles className="w-3.5 h-3.5" /> Revisar ya vistas
+        </button>
       </div>
 
       {/* Grid */}
@@ -147,6 +225,46 @@ export default function Watchlist() {
       )}
 
       <MediaDetailSheet item={selectedItem} open={!!selectedItem} onClose={() => setSelectedItem(null)} />
+
+      {/* Revisión de pendientes ya vistas */}
+      <Dialog open={purgeOpen} onOpenChange={setPurgeOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Pendientes que ya has visto</DialogTitle>
+            <DialogDescription>
+              Estas pendientes ya están en tu biblioteca como vistas. Desmarca las que quieras conservar.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[50vh] overflow-y-auto -mx-2 px-2 space-y-1.5">
+            {alreadySeen.map(({ pending: p, watched: w }) => (
+              <label key={p.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4 accent-[hsl(var(--primary))] flex-shrink-0"
+                  checked={!!purgeSel[p.id]}
+                  onChange={e => setPurgeSel(s => ({ ...s, [p.id]: e.target.checked }))}
+                />
+                {p.poster_url
+                  ? <img src={p.poster_url} alt="" className="w-8 h-12 rounded object-cover flex-shrink-0" />
+                  : <div className="w-8 h-12 rounded bg-muted flex items-center justify-center flex-shrink-0"><Film className="w-4 h-4 text-muted-foreground/40" /></div>}
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{p.title}{p.year ? <span className="text-muted-foreground font-normal"> ({p.year})</span> : ''}</p>
+                  <p className="text-xs text-muted-foreground truncate">
+                    Ya en biblioteca: {w.title} · {w.status}{w.rating != null ? ` · ★ ${Number(w.rating).toFixed(1)}` : ''}
+                  </p>
+                </div>
+              </label>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setPurgeOpen(false)}>Cancelar</Button>
+            <Button size="sm" onClick={doPurge} disabled={purging || !Object.values(purgeSel).some(Boolean)}>
+              {purging && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+              Quitar {Object.values(purgeSel).filter(Boolean).length} de Pendientes
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

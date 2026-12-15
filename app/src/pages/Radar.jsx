@@ -87,6 +87,8 @@ export default function Radar() {
       status: 'Pendiente',
       synopsis: release.synopsis || '',
       poster_url: release.poster_url || '',
+      tmdb_id: release.tmdb_id || null,
+      tmdb_rating: release.tmdb_rating ?? null,
     });
     queryClient.invalidateQueries({ predicate: (q) => typeof q.queryKey?.[0] === 'string' && q.queryKey[0].startsWith('media-items') });
     setReleases(prev => prev.map(r => r.title === release.title ? { ...r, alreadyAdded: true } : r));
